@@ -2,7 +2,7 @@ from sqlalchemy import create_engine, Column, Integer, String, Float, Date, Date
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship, sessionmaker
 from datetime import datetime
-from config.settings import DB_CONFIG
+import config.settings as _settings_module
 
 Base = declarative_base()
 
@@ -175,11 +175,20 @@ class Watchlist(Base):
     is_active = Column(Boolean, default=True)
 
 def init_database():
-    engine = create_engine(DB_CONFIG["connection_string"])
+    # Read config.settings.DB_CONFIG live (via the module object, not a
+    # name bound at import time) so this keeps working correctly even if
+    # something reloads config.settings during a test session (e.g.
+    # tests/test_config.py's importlib.reload(settings) calls, which
+    # replace config.settings.DB_CONFIG with a new dict object -- a
+    # stale `from config.settings import DB_CONFIG` binding here would
+    # silently keep pointing at the old, orphaned dict forever after,
+    # so any later monkeypatch.setitem(settings.DB_CONFIG, ...) in a
+    # test would have no effect on what this function actually uses).
+    engine = create_engine(_settings_module.DB_CONFIG["connection_string"])
     Base.metadata.create_all(engine)
     return engine
 
 def get_session():
-    engine = create_engine(DB_CONFIG["connection_string"])
+    engine = create_engine(_settings_module.DB_CONFIG["connection_string"])
     Session = sessionmaker(bind=engine)
     return Session()
