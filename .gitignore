@@ -1,0 +1,21 @@
+# Environment / secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Data & database
+database/*.db
+swing_trading_system/data/raw/
+swing_trading_system/data/processed/
+
+# Logs
+logs/
+swing_trading_system/logs/
+
+# OS
+.DS_Store
+Thumbs.db

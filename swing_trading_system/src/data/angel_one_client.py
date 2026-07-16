@@ -1,0 +1,136 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+from SmartApi import SmartConnect
+import pyotp
+import pandas as pd
+from datetime import datetime, timedelta
+from src.utils.logger import get_logger
+
+logger = get_logger("angel_one")
+
+ANGEL_API_KEY = "***REDACTED_ANGEL_API_KEY***"
+ANGEL_CLIENT_ID = "***REDACTED_ANGEL_CLIENT_ID***"
+ANGEL_PASSWORD = "***REDACTED_ANGEL_PASSWORD***"
+ANGEL_TOTP_SECRET = "***REDACTED_ANGEL_TOTP_SECRET***"
+
+class AngelOneClient:
+    def __init__(self):
+        self.api_key = ANGEL_API_KEY
+        self.client_id = ANGEL_CLIENT_ID
+        self.password = ANGEL_PASSWORD
+        self.totp_secret = ANGEL_TOTP_SECRET
+        self.smart_api = None
+        self.auth_token = None
+        self.refresh_token = None
+        self.feed_token = None
+
+    def login(self) -> bool:
+        try:
+            self.smart_api = SmartConnect(api_key=self.api_key)
+            totp = pyotp.TOTP(self.totp_secret).now()
+            session = self.smart_api.generateSession(self.client_id, self.password, totp)
+            if session.get('status') and session.get('data'):
+                self.auth_token = session['data']['jwtToken']
+                self.refresh_token = session['data']['refreshToken']
+                self.feed_token = session['data']['feedToken']
+                logger.info('Angel One login successful')
+                return True
+            else:
+                logger.error('Login failed')
+                return False
+        except Exception as e:
+            logger.error(f'Login error: {e}')
+            return False
+    def get_historical_data(self, symbol_token, exchange='NSE', interval='ONE_DAY', from_date=None, to_date=None):
+        try:
+            if not self.smart_api:
+                if not self.login():
+                    return pd.DataFrame()
+            if from_date is None:
+                from_date = (datetime.now() - timedelta(days=500)).strftime('%Y-%m-%d %H:%M')
+            if to_date is None:
+                to_date = datetime.now().strftime('%Y-%m-%d %H:%M')
+            params = {
+                'exchange': exchange,
+                'symboltoken': symbol_token,
+                'interval': interval,
+                'fromdate': from_date,
+                'todate': to_date
+            }
+            response = self.smart_api.getCandleData(params)
+            if response and isinstance(response, dict):
+                data = response.get('data', [])
+                if data and len(data) > 0:
+                    df = pd.DataFrame(data, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
+                    df['timestamp'] = pd.to_datetime(df['timestamp'])
+                    df['date'] = df['timestamp'].dt.date
+                    df = df.sort_values('timestamp')
+                    df['symbol'] = symbol_token
+                    logger.info(f'Fetched {len(df)} candles')
+                    return df
+            logger.warning('No data returned')
+            return pd.DataFrame()
+        except Exception as e:
+            logger.error(f'Error: {e}')
+            return pd.DataFrame()
+    def get_ltp(self, symbol_token, exchange='NSE'):
+        try:
+            if not self.smart_api:
+                if not self.login():
+                    return 0.0
+            response = self.smart_api.ltpData(exchange, symbol_token, symbol_token)
+            if response and response.get('data'):
+                return float(response['data']['ltp'])
+            return 0.0
+        except Exception as e:
+            logger.error(f'LTP error: {e}')
+            return 0.0
+
+    def place_order(self, symbol, token, transaction_type, quantity, price=0, order_type='MARKET', product_type='CARRYFORWARD'):
+        try:
+            if not self.smart_api:
+                if not self.login():
+                    return {'status': 'FAILED', 'error': 'Not logged in'}
+            order_params = {
+                'variety': 'NORMAL',
+                'tradingsymbol': symbol,
+                'symboltoken': token,
+                'transactiontype': transaction_type,
+                'exchange': 'NSE',
+                'ordertype': order_type,
+                'producttype': product_type,
+                'duration': 'DAY',
+                'price': price if order_type == 'LIMIT' else 0,
+                'squareoff': '0',
+                'stoploss': '0',
+                'quantity': str(quantity)
+            }
+            response = self.smart_api.placeOrder(order_params)
+            logger.info(f'Order placed: {response}')
+            return response
+        except Exception as e:
+            logger.error(f'Order failed: {e}')
+            return {'status': 'FAILED', 'error': str(e)}
+
+    def get_positions(self):
+        try:
+            if not self.smart_api:
+                if not self.login():
+                    return []
+            response = self.smart_api.position()
+            return response.get('data', []) if response else []
+        except Exception as e:
+            logger.error(f'Positions error: {e}')
+            return []
+
+    def get_holdings(self):
+        try:
+            if not self.smart_api:
+                if not self.login():
+                    return []
+            response = self.smart_api.holding()
+            return response.get('data', []) if response else []
+        except Exception as e:
+            logger.error(f'Holdings error: {e}')
+            return []
