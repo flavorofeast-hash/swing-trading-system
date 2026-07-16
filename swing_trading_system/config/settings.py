@@ -1,7 +1,13 @@
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).parent.parent
+
+# Load variables from swing_trading_system/.env into the process environment.
+# Without this call, python-dotenv being installed does nothing -- os.getenv()
+# below would silently read empty strings even with a correctly filled-in .env.
+load_dotenv(BASE_DIR / ".env")
 DATA_DIR = BASE_DIR / "data"
 RAW_DATA_DIR = DATA_DIR / "raw"
 PROCESSED_DATA_DIR = DATA_DIR / "processed"
@@ -141,6 +147,42 @@ API_KEYS = {
     "angel_one_password": os.getenv("ANGEL_ONE_PASSWORD", ""),
     "angel_one_totp": os.getenv("ANGEL_ONE_TOTP", ""),
 }
+
+TELEGRAM_CONFIG = {
+    "bot_token": os.getenv("TELEGRAM_BOT_TOKEN", ""),
+    "chat_id": os.getenv("TELEGRAM_CHAT_ID", ""),
+}
+
+_PLACEHOLDER_VALUES = {
+    "", "your_angel_one_api_key_here", "your_client_id_here",
+    "your_password_here", "your_totp_secret_here",
+    "your_telegram_bot_token", "your_chat_id",
+}
+
+
+def validate_credentials(require: list = None) -> list:
+    """Return a list of human-readable problems with configured credentials.
+
+    An empty list means every checked credential is present and does not
+    match one of the placeholder values shipped in .env.example. Callers
+    (main.py, auto_alert.py) should refuse to run live actions -- broker
+    login, Telegram sends -- when this returns anything.
+    """
+    fields = {
+        "ANGEL_ONE_API_KEY": API_KEYS["angel_one_api_key"],
+        "ANGEL_ONE_CLIENT_ID": API_KEYS["angel_one_client_id"],
+        "ANGEL_ONE_PASSWORD": API_KEYS["angel_one_password"],
+        "ANGEL_ONE_TOTP": API_KEYS["angel_one_totp"],
+        "TELEGRAM_BOT_TOKEN": TELEGRAM_CONFIG["bot_token"],
+        "TELEGRAM_CHAT_ID": TELEGRAM_CONFIG["chat_id"],
+    }
+    if require:
+        fields = {k: v for k, v in fields.items() if k in require}
+    return [
+        f"{name} is missing or still a placeholder value (check .env)"
+        for name, value in fields.items()
+        if value in _PLACEHOLDER_VALUES
+    ]
 
 WATCHLIST_CATEGORIES = [
     "fresh_breakouts", "near_breakouts", "pullbacks",

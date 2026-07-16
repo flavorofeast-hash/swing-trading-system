@@ -6,26 +6,30 @@ import pyotp
 import pandas as pd
 from datetime import datetime, timedelta
 from src.utils.logger import get_logger
+from config.settings import API_KEYS, validate_credentials
 
 logger = get_logger("angel_one")
 
-ANGEL_API_KEY = "***REDACTED_ANGEL_API_KEY***"
-ANGEL_CLIENT_ID = "***REDACTED_ANGEL_CLIENT_ID***"
-ANGEL_PASSWORD = "***REDACTED_ANGEL_PASSWORD***"
-ANGEL_TOTP_SECRET = "***REDACTED_ANGEL_TOTP_SECRET***"
-
 class AngelOneClient:
     def __init__(self):
-        self.api_key = ANGEL_API_KEY
-        self.client_id = ANGEL_CLIENT_ID
-        self.password = ANGEL_PASSWORD
-        self.totp_secret = ANGEL_TOTP_SECRET
+        self.api_key = API_KEYS["angel_one_api_key"]
+        self.client_id = API_KEYS["angel_one_client_id"]
+        self.password = API_KEYS["angel_one_password"]
+        self.totp_secret = API_KEYS["angel_one_totp"]
         self.smart_api = None
         self.auth_token = None
         self.refresh_token = None
         self.feed_token = None
 
     def login(self) -> bool:
+        problems = validate_credentials(require=[
+            "ANGEL_ONE_API_KEY", "ANGEL_ONE_CLIENT_ID",
+            "ANGEL_ONE_PASSWORD", "ANGEL_ONE_TOTP",
+        ])
+        if problems:
+            for p in problems:
+                logger.error(f"Credential check failed: {p}")
+            return False
         try:
             self.smart_api = SmartConnect(api_key=self.api_key)
             totp = pyotp.TOTP(self.totp_secret).now()

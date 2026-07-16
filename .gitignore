@@ -8,7 +8,7 @@ venv/
 .venv/
 
 # Data & database
-database/*.db
+**/database/*.db
 swing_trading_system/data/raw/
 swing_trading_system/data/processed/
 

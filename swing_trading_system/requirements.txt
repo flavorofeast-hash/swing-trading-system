@@ -8,3 +8,11 @@ plotly>=5.15.0
 requests>=2.31.0
 python-dotenv>=1.0.0
 apscheduler>=3.10.0
+
+# Broker connectivity (imported by src/data/angel_one_client.py but was
+# missing from this file -- found during M0 module validation)
+smartapi-python>=1.4.8
+pyotp>=2.9.0
+
+# Testing (M0 foundations)
+pytest>=7.4.0

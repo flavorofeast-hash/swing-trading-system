@@ -9,20 +9,21 @@ from datetime import datetime
 from src.data.data_ingestion import DataIngestion
 from src.screeners.master_screener import MasterScreener
 from src.utils.logger import get_logger
+from config.settings import TELEGRAM_CONFIG, validate_credentials
 
 logger = get_logger("auto_alert")
 
-# ========== YOUR TELEGRAM CONFIG ==========
-TELEGRAM_BOT_TOKEN = "***REDACTED_TELEGRAM_BOT_TOKEN***"  # e.g., "123456789:ABCdefGHIjklMNOpqrSTUvwxyz"
-TELEGRAM_CHAT_ID = "***REDACTED_TELEGRAM_CHAT_ID***"      # e.g., "123456789" or "@yourchannel"
-# ==========================================
-
 def send_telegram(message: str) -> bool:
     """Send message via Telegram Bot API"""
+    problems = validate_credentials(require=["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"])
+    if problems:
+        for p in problems:
+            logger.error(f"Credential check failed: {p}")
+        return False
     try:
-        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+        url = f"https://api.telegram.org/bot{TELEGRAM_CONFIG['bot_token']}/sendMessage"
         payload = {
-            "chat_id": TELEGRAM_CHAT_ID,
+            "chat_id": TELEGRAM_CONFIG["chat_id"],
             "text": message,
             "parse_mode": "Markdown",
             "disable_web_page_preview": True
@@ -86,11 +87,11 @@ def run_pipeline():
 
     # Step 3: Rank and pick top 2
     logger.info(f"Step 3: Ranking {len(results)} setups...")
-    
+
     # Composite score: 60% master score + 40% R:R
     for r in results:
         r['composite_score'] = r['master_score'] * 0.6 + r['risk_reward'] * 10 * 0.4
-    
+
     results.sort(key=lambda x: x['composite_score'], reverse=True)
     top_2 = results[:2]
 
@@ -128,7 +129,7 @@ def run_pipeline():
 
     # Step 4: Send Telegram alert
     logger.info("Step 4: Sending Telegram alert...")
-    
+
     header = f"""📊 *SWING TRADING SYSTEM*
 📅 *{datetime.now().strftime('%A, %d %B %Y')}*
 
