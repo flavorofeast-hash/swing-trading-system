@@ -14,7 +14,7 @@ def make_trade(symbol="TEST", entry_date=date(2024, 1, 1), exit_date=date(2024, 
                 planned_risk_reward=2.0, entry_costs=20.0, exit_costs=20.0,
                 sector="IT", regime_at_entry="BULL", composite_score_at_entry=75.0,
                 confidence_at_entry=80, capital_at_risk=1000.0, partial_fill=False,
-                entry_gap_pct=0.0) -> Trade:
+                entry_gap_pct=0.0, dimension_scores_at_entry=None) -> Trade:
     gross_pnl = (exit_price - entry_price) * shares
     net_pnl = gross_pnl - entry_costs - exit_costs
     allocation = entry_price * shares
@@ -28,6 +28,7 @@ def make_trade(symbol="TEST", entry_date=date(2024, 1, 1), exit_date=date(2024, 
         holding_days=(exit_date - entry_date).days, sector=sector, regime_at_entry=regime_at_entry,
         composite_score_at_entry=composite_score_at_entry, confidence_at_entry=confidence_at_entry,
         capital_at_risk=capital_at_risk, partial_fill=partial_fill, entry_gap_pct=entry_gap_pct,
+        dimension_scores_at_entry=dimension_scores_at_entry or {},
     )
 
 

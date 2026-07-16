@@ -40,6 +40,14 @@ class Trade:
     capital_at_risk: float
     partial_fill: bool = False
     entry_gap_pct: float = 0.0    # % gap between the signal's reference close and the actual next-open fill
+    dimension_scores_at_entry: Dict[str, float] = field(default_factory=dict)
+    # ^ M4.5 addition: the exact per-dimension (trend/momentum/volume/relative_
+    # strength/sector_strength/breakout_quality/volatility/liquidity/risk_reward)
+    # scores src/selection/scoring.py computed for THIS candidate on its signal
+    # day, straight from TradeRecommendation.dimension_scores -- captured purely
+    # for M4.5's feature-importance/root-cause research, never fed back into any
+    # filter or scoring decision. Pure additive instrumentation, not a strategy
+    # change: M3's scoring/selection logic is untouched.
 
     @property
     def total_costs(self) -> float:

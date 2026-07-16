@@ -86,6 +86,7 @@ class _OpenPosition:
     entry_costs: float
     entry_gap_pct: float
     partial_fill: bool
+    dimension_scores_at_entry: Dict[str, float] = field(default_factory=dict)
     highest_close_since_entry: float = field(default=0.0)
 
 
@@ -182,6 +183,7 @@ class BacktestEngine:
                 regime_at_entry=pend["regime"], composite_score_at_entry=pend["composite_score"],
                 confidence_at_entry=pend["confidence"], capital_at_risk=risk.capital_at_risk,
                 entry_costs=entry_cost, entry_gap_pct=fill.gap_pct, partial_fill=fill.partial_fill,
+                dimension_scores_at_entry=pend.get("dimension_scores", {}),
                 highest_close_since_entry=fill.filled_price,
             )
         s["pending_entries"] = []
@@ -222,6 +224,7 @@ class BacktestEngine:
                     regime_at_entry=pos.regime_at_entry, composite_score_at_entry=pos.composite_score_at_entry,
                     confidence_at_entry=pos.confidence_at_entry, capital_at_risk=pos.capital_at_risk,
                     partial_fill=pos.partial_fill, entry_gap_pct=pos.entry_gap_pct,
+                    dimension_scores_at_entry=pos.dimension_scores_at_entry,
                 ))
                 del s["open_positions"][sym]
 
@@ -278,6 +281,7 @@ class BacktestEngine:
                 "symbol": rec.symbol, "planned_shares": planned_shares, "reference_close": reference_close,
                 "risk": rec.risk, "sector": rec.sector, "regime": rec.regime,
                 "composite_score": rec.composite_score, "confidence": rec.confidence,
+                "dimension_scores": {name: ds.score for name, ds in rec.dimension_scores.items()},
             })
 
     # -----------------------------------------------------------------
@@ -310,6 +314,7 @@ class BacktestEngine:
                 regime_at_entry=pos.regime_at_entry, composite_score_at_entry=pos.composite_score_at_entry,
                 confidence_at_entry=pos.confidence_at_entry, capital_at_risk=pos.capital_at_risk,
                 partial_fill=pos.partial_fill, entry_gap_pct=pos.entry_gap_pct,
+                dimension_scores_at_entry=pos.dimension_scores_at_entry,
             ))
         s["open_positions"] = {}
         if s["equity_curve"]:
