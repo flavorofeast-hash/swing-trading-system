@@ -1,0 +1,678 @@
+{
+  "engine": "V1",
+  "cash": 837268.9375687211,
+  "open_positions": {
+    "ADANIPORTS": {
+      "rec_id": "V1:ADANIPORTS:2026-05-15",
+      "engine": "V1",
+      "symbol": "ADANIPORTS",
+      "entry_date": "2026-05-18",
+      "entry_price": 1789.071,
+      "shares": 29,
+      "initial_stop": 1687.9122862152674,
+      "effective_stop": 1755.4929038378223,
+      "target_1": 1955.8815706770988,
+      "target_2": 2063.0692844618316,
+      "target_3": 2223.85085513893,
+      "planned_risk_reward": 2.3000000000000016,
+      "sector": "Logistics",
+      "regime_at_entry": "RECOVERY",
+      "composite_score_at_entry": 88.88208070362839,
+      "confidence_at_entry": 81,
+      "capital_at_risk": 3108.443699757243,
+      "entry_costs": 85.31645517227001,
+      "entry_gap_pct": -0.534789148236862,
+      "partial_fill": false,
+      "dimension_scores_at_entry": {
+        "trend": 100.0,
+        "momentum": 86.02616711373254,
+        "volume": 71.38641487249777,
+        "relative_strength": 100.0,
+        "sector_strength": 100.0,
+        "breakout_quality": 93.68386424694333,
+        "volatility": 79.42255449248798,
+        "liquidity": 100.0,
+        "risk_reward": 55.00000000000003
+      },
+      "highest_close_since_entry": 1883.2,
+      "lowest_low_since_entry": 1744.3,
+      "highest_high_since_entry": 1888.0
+    },
+    "DRREDDY": {
+      "rec_id": "V1:DRREDDY:2026-06-29",
+      "engine": "V1",
+      "symbol": "DRREDDY",
+      "entry_date": "2026-06-30",
+      "entry_price": 1375.6875,
+      "shares": 38,
+      "initial_stop": 1314.6831199184785,
+      "effective_stop": 1314.6831199184785,
+      "target_1": 1467.2253201222825,
+      "target_2": 1528.242200203804,
+      "target_3": 1619.7675203260865,
+      "planned_risk_reward": 2.300000000000002,
+      "sector": "Pharma",
+      "regime_at_entry": "RECOVERY",
+      "composite_score_at_entry": 80.44734331356648,
+      "confidence_at_entry": 64,
+      "capital_at_risk": 2318.641443097819,
+      "entry_costs": 85.78401897125002,
+      "entry_gap_pct": -0.050883186741298644,
+      "partial_fill": false,
+      "dimension_scores_at_entry": {
+        "trend": 100.0,
+        "momentum": 74.96053659034686,
+        "volume": 100.0,
+        "relative_strength": 70.67508578365872,
+        "sector_strength": 66.66666666666667,
+        "breakout_quality": 90.0,
+        "volatility": 48.70666581597962,
+        "liquidity": 100.0,
+        "risk_reward": 55.000000000000036
+      },
+      "highest_close_since_entry": 1375.6875,
+      "lowest_low_since_entry": 1329.0,
+      "highest_high_since_entry": 1375.6875
+    },
+    "ADANIENT": {
+      "rec_id": "V1:ADANIENT:2026-07-01",
+      "engine": "V1",
+      "symbol": "ADANIENT",
+      "entry_date": "2026-07-02",
+      "entry_price": 3157.47795,
+      "shares": 13,
+      "initial_stop": 2964.676462534973,
+      "effective_stop": 2964.676462534973,
+      "target_1": 3411.9853061975405,
+      "target_2": 3590.9088436625675,
+      "target_3": 3859.294149860108,
+      "planned_risk_reward": 2.3,
+      "sector": "Diversified",
+      "regime_at_entry": "WEAK_BEAR",
+      "composite_score_at_entry": 90.49475785626338,
+      "confidence_at_entry": 84,
+      "capital_at_risk": 2326.0059870453515,
+      "entry_costs": 72.4268916962255,
+      "entry_gap_pct": 0.39127115409085705,
+      "partial_fill": false,
+      "dimension_scores_at_entry": {
+        "trend": 100.0,
+        "momentum": 86.0430613605373,
+        "volume": 84.75357468673121,
+        "relative_strength": 100.0,
+        "sector_strength": 100.0,
+        "breakout_quality": 99.212648422122,
+        "volatility": 73.83352682594925,
+        "liquidity": 100.0,
+        "risk_reward": 55.0
+      },
+      "highest_close_since_entry": 3177.5,
+      "lowest_low_since_entry": 3147.0,
+      "highest_high_since_entry": 3229.6
+    }
+  },
+  "pending_entries": [],
+  "equity_curve": [
+    {
+      "as_of": "2026-04-01",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "PANIC"
+    },
+    {
+      "as_of": "2026-04-02",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-04-06",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-04-07",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-04-08",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-04-09",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-04-10",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-04-13",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-04-15",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-04-16",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-04-17",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-04-20",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "positions_value": 0.0,
+      "open_positions": 0,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-04-21",
+      "equity": 999602.61310414,
+      "cash": 945859.4131041401,
+      "positions_value": 53743.2,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-04-22",
+      "equity": 998922.2131041401,
+      "cash": 945859.4131041401,
+      "positions_value": 53062.8,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-04-23",
+      "equity": 998653.4131041401,
+      "cash": 945859.4131041401,
+      "positions_value": 52794.0,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-04-24",
+      "equity": 998598.8131041401,
+      "cash": 945859.4131041401,
+      "positions_value": 52739.4,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-04-27",
+      "equity": 999732.8131041401,
+      "cash": 945859.4131041401,
+      "positions_value": 53873.4,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-04-28",
+      "equity": 999686.61310414,
+      "cash": 945859.4131041401,
+      "positions_value": 53827.2,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-04-29",
+      "equity": 998962.0793159032,
+      "cash": 891264.0793159032,
+      "positions_value": 107698.0,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-04-30",
+      "equity": 997992.5293159033,
+      "cash": 891264.0793159032,
+      "positions_value": 106728.45000000001,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-04",
+      "equity": 996890.3793159032,
+      "cash": 891264.0793159032,
+      "positions_value": 105626.29999999999,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-05",
+      "equity": 995204.4087209619,
+      "cash": 942603.6087209618,
+      "positions_value": 52600.8,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-06",
+      "equity": 996082.2087209618,
+      "cash": 942603.6087209618,
+      "positions_value": 53478.6,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-07",
+      "equity": 996506.4087209619,
+      "cash": 942603.6087209618,
+      "positions_value": 53902.8,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-08",
+      "equity": 996590.3208428212,
+      "cash": 889365.2208428212,
+      "positions_value": 107225.1,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-11",
+      "equity": 995371.9208428211,
+      "cash": 889365.2208428212,
+      "positions_value": 106006.7,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-12",
+      "equity": 993946.8208428212,
+      "cash": 889365.2208428212,
+      "positions_value": 104581.6,
+      "open_positions": 2,
+      "regime": "PANIC"
+    },
+    {
+      "as_of": "2026-05-13",
+      "equity": 994221.0208428212,
+      "cash": 889365.2208428212,
+      "positions_value": 104855.8,
+      "open_positions": 2,
+      "regime": "PANIC"
+    },
+    {
+      "as_of": "2026-05-14",
+      "equity": 996090.0208428212,
+      "cash": 889365.2208428212,
+      "positions_value": 106724.8,
+      "open_positions": 2,
+      "regime": "PANIC"
+    },
+    {
+      "as_of": "2026-05-15",
+      "equity": 994962.3208428212,
+      "cash": 889365.2208428212,
+      "positions_value": 105597.1,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-18",
+      "equity": 994530.2453876489,
+      "cash": 837396.8453876489,
+      "positions_value": 157133.40000000002,
+      "open_positions": 3,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-19",
+      "equity": 993521.4453876489,
+      "cash": 837396.8453876489,
+      "positions_value": 156124.59999999998,
+      "open_positions": 3,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-20",
+      "equity": 995009.1453876488,
+      "cash": 837396.8453876489,
+      "positions_value": 157612.3,
+      "open_positions": 3,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-21",
+      "equity": 996552.1453876488,
+      "cash": 837396.8453876489,
+      "positions_value": 159155.3,
+      "open_positions": 3,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-22",
+      "equity": 996171.5909779889,
+      "cash": 787437.9909779889,
+      "positions_value": 208733.6,
+      "open_positions": 4,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-25",
+      "equity": 996755.890977989,
+      "cash": 787437.9909779889,
+      "positions_value": 209317.90000000002,
+      "open_positions": 4,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-26",
+      "equity": 996809.9909779889,
+      "cash": 787437.9909779889,
+      "positions_value": 209372.0,
+      "open_positions": 4,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-27",
+      "equity": 999016.5909779889,
+      "cash": 787437.9909779889,
+      "positions_value": 211578.6,
+      "open_positions": 4,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-05-29",
+      "equity": 992342.3214654791,
+      "cash": 733145.7214654791,
+      "positions_value": 259196.6,
+      "open_positions": 5,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-01",
+      "equity": 992472.8214654791,
+      "cash": 733145.7214654791,
+      "positions_value": 259327.09999999998,
+      "open_positions": 5,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-02",
+      "equity": 991754.6716665991,
+      "cash": 779945.7716665991,
+      "positions_value": 211808.9,
+      "open_positions": 4,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-03",
+      "equity": 991082.1716665991,
+      "cash": 779945.7716665991,
+      "positions_value": 211136.4,
+      "open_positions": 4,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-04",
+      "equity": 990115.6716665991,
+      "cash": 779945.7716665991,
+      "positions_value": 210169.9,
+      "open_positions": 4,
+      "regime": "WEAK_BEAR"
+    },
+    {
+      "as_of": "2026-06-05",
+      "equity": 988745.1716665991,
+      "cash": 779945.7716665991,
+      "positions_value": 208799.4,
+      "open_positions": 4,
+      "regime": "WEAK_BEAR"
+    },
+    {
+      "as_of": "2026-06-08",
+      "equity": 985103.2363654191,
+      "cash": 828653.8363654191,
+      "positions_value": 156449.4,
+      "open_positions": 3,
+      "regime": "WEAK_BEAR"
+    },
+    {
+      "as_of": "2026-06-09",
+      "equity": 985530.8363654191,
+      "cash": 828653.8363654191,
+      "positions_value": 156877.0,
+      "open_positions": 3,
+      "regime": "WEAK_BEAR"
+    },
+    {
+      "as_of": "2026-06-10",
+      "equity": 985520.2363654191,
+      "cash": 828653.8363654191,
+      "positions_value": 156866.40000000002,
+      "open_positions": 3,
+      "regime": "WEAK_BEAR"
+    },
+    {
+      "as_of": "2026-06-11",
+      "equity": 984739.3157330073,
+      "cash": 879056.8157330073,
+      "positions_value": 105682.5,
+      "open_positions": 2,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-06-12",
+      "equity": 986130.1157330073,
+      "cash": 879056.8157330073,
+      "positions_value": 107073.3,
+      "open_positions": 2,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-06-15",
+      "equity": 985849.0157330072,
+      "cash": 879056.8157330073,
+      "positions_value": 106792.2,
+      "open_positions": 2,
+      "regime": "STRONG_BEAR"
+    },
+    {
+      "as_of": "2026-06-16",
+      "equity": 985415.4157330072,
+      "cash": 879056.8157330073,
+      "positions_value": 106358.6,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-17",
+      "equity": 986148.6157330072,
+      "cash": 879056.8157330073,
+      "positions_value": 107091.79999999999,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-18",
+      "equity": 986821.5157330072,
+      "cash": 879056.8157330073,
+      "positions_value": 107764.7,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-19",
+      "equity": 986363.9157330072,
+      "cash": 879056.8157330073,
+      "positions_value": 107307.1,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-22",
+      "equity": 985906.4157330072,
+      "cash": 879056.8157330073,
+      "positions_value": 106849.6,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-23",
+      "equity": 982486.4868293887,
+      "cash": 930750.4868293887,
+      "positions_value": 51736.0,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-24",
+      "equity": 983336.1868293886,
+      "cash": 930750.4868293887,
+      "positions_value": 52585.7,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-25",
+      "equity": 982834.4868293887,
+      "cash": 930750.4868293887,
+      "positions_value": 52084.0,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-29",
+      "equity": 982257.3868293887,
+      "cash": 930750.4868293887,
+      "positions_value": 51506.899999999994,
+      "open_positions": 1,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-06-30",
+      "equity": 982454.1778104174,
+      "cash": 878388.5778104174,
+      "positions_value": 104065.6,
+      "open_positions": 2,
+      "regime": "RECOVERY"
+    },
+    {
+      "as_of": "2026-07-01",
+      "equity": 982902.5778104174,
+      "cash": 878388.5778104174,
+      "positions_value": 104514.0,
+      "open_positions": 2,
+      "regime": "WEAK_BEAR"
+    },
+    {
+      "as_of": "2026-07-02",
+      "equity": 984325.8375687212,
+      "cash": 837268.9375687211,
+      "positions_value": 147056.9,
+      "open_positions": 3,
+      "regime": "WEAK_BEAR"
+    }
+  ],
+  "processed_dates": [
+    "2026-04-01",
+    "2026-04-02",
+    "2026-04-06",
+    "2026-04-07",
+    "2026-04-08",
+    "2026-04-09",
+    "2026-04-10",
+    "2026-04-13",
+    "2026-04-15",
+    "2026-04-16",
+    "2026-04-17",
+    "2026-04-20",
+    "2026-04-21",
+    "2026-04-22",
+    "2026-04-23",
+    "2026-04-24",
+    "2026-04-27",
+    "2026-04-28",
+    "2026-04-29",
+    "2026-04-30",
+    "2026-05-04",
+    "2026-05-05",
+    "2026-05-06",
+    "2026-05-07",
+    "2026-05-08",
+    "2026-05-11",
+    "2026-05-12",
+    "2026-05-13",
+    "2026-05-14",
+    "2026-05-15",
+    "2026-05-18",
+    "2026-05-19",
+    "2026-05-20",
+    "2026-05-21",
+    "2026-05-22",
+    "2026-05-25",
+    "2026-05-26",
+    "2026-05-27",
+    "2026-05-29",
+    "2026-06-01",
+    "2026-06-02",
+    "2026-06-03",
+    "2026-06-04",
+    "2026-06-05",
+    "2026-06-08",
+    "2026-06-09",
+    "2026-06-10",
+    "2026-06-11",
+    "2026-06-12",
+    "2026-06-15",
+    "2026-06-16",
+    "2026-06-17",
+    "2026-06-18",
+    "2026-06-19",
+    "2026-06-22",
+    "2026-06-23",
+    "2026-06-24",
+    "2026-06-25",
+    "2026-06-29",
+    "2026-06-30",
+    "2026-07-01",
+    "2026-07-02"
+  ],
+  "bootstrapped_through": null
+}
