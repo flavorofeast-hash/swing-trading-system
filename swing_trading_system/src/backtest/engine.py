@@ -46,6 +46,16 @@ to retrofit. It also lets a long historical run be processed in
 resumable chunks (checkpointing self.state and self.regime_engine's
 history between chunks), which is how this project's own M4 validation
 run was actually executed end-to-end.
+
+M4.6 addition: the Entry Engine used in Step F is now selectable via a
+feature flag (see __init__'s entry_engine param and
+src/backtest/config.py's ENTRY_ENGINE) -- "V1" (default,
+src.selection.engine.StockSelectionEngine, unchanged) or "V2"
+(src.entry_v2.engine.EntryEngineV2, the M4.5.5 design blueprint). This
+is the ONLY change M4.6 made to this file; process_day(), finalize(),
+run(), and every cost/execution/trade-management line below are
+byte-for-byte the same as the M4 version, and "V1" mode reproduces the
+exact pre-M4.6 behavior.
 """
 from dataclasses import dataclass, field
 from datetime import date
@@ -93,13 +103,33 @@ class _OpenPosition:
 class BacktestEngine:
     def __init__(self, capital: float = bt_config.DEFAULT_CAPITAL_RS,
                  universe_symbols: Optional[List[str]] = None,
-                 data_feed: Optional[BacktestDataFeed] = None):
+                 data_feed: Optional[BacktestDataFeed] = None,
+                 entry_engine: Optional[str] = None):
+        # --- M4.6: Entry Engine selection (feature flag, additive only).
+        # Everything else in this class, and every other line of this
+        # file, is unchanged from M4 -- see src/backtest/config.py's
+        # ENTRY_ENGINE docstring. Default ("V1", or entry_engine=None)
+        # reproduces the exact pre-M4.6 behavior: StockSelectionEngine,
+        # unchanged. "V2" swaps in the M4.5.5 design blueprint's
+        # EntryEngineV2 (src/entry_v2/), a completely separate engine
+        # -- imported lazily right here so that a "V1"-only run never
+        # even imports the V2 package. ---
+        self.entry_engine_version = (entry_engine or bt_config.ENTRY_ENGINE).upper()
+        if self.entry_engine_version not in ("V1", "V2"):
+            raise ValueError(
+                f"BacktestEngine entry_engine must be 'V1' or 'V2' (got {self.entry_engine_version!r}); "
+                f"'BOTH' is a comparison-layer concept (see src/backtest/comparison.py), not a single "
+                f"engine instance's mode.")
         self.initial_capital = capital
         self.feed = data_feed or BacktestDataFeed(universe_symbols=universe_symbols)
         self.universe_symbols = self.feed.universe_symbols
         self.regime_engine = MarketRegimeEngine()
         self.sector_engine = SectorEngine()
-        self.selection_engine = StockSelectionEngine()
+        if self.entry_engine_version == "V2":
+            from src.entry_v2.engine import EntryEngineV2
+            self.selection_engine = EntryEngineV2()
+        else:
+            self.selection_engine = StockSelectionEngine()
         self.state = self._fresh_state()
 
     def _fresh_state(self) -> Dict:
@@ -254,7 +284,10 @@ class BacktestEngine:
         # --- Step F: Stock Selection Engine -- run every day regardless
         # of capacity, so rejection-reason statistics (failure analysis)
         # reflect the pipeline's true daily behavior, not just the days
-        # we had room to act. ---
+        # we had room to act. self.selection_engine is either V1
+        # (StockSelectionEngine) or V2 (EntryEngineV2) per __init__'s
+        # entry_engine_version -- identical call site either way, both
+        # implement the same .select(...) contract. ---
         capacity = max(0, regime_output.max_positions - len(s["open_positions"]))
         eligible_symbols = [sym for sym in self.universe_symbols if sym not in s["open_positions"]]
         sel_out = self.selection_engine.select(

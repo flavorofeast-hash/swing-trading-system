@@ -166,3 +166,19 @@ SENSITIVITY_PARAMETERS = (
     "RISK_MIN_REWARD_RATIO",
     "MIN_COMPOSITE_SCORE_TO_RANK",
 )
+
+# ---------------------------------------------------------------------
+# M4.6: Entry Engine feature flag -- purely additive, does not change
+# any existing constant above. "V1" is src.selection.engine.
+# StockSelectionEngine (Approved, production-stable, unchanged by
+# M4.6). "V2" is src.entry_v2.engine.EntryEngineV2 (the M4.5.5 design
+# blueprint's implementation, currently in the Phase 1 Prototype stage
+# of its own migration plan -- not validated, not approved for live or
+# paper trading). Switching engines is configuration only: change this
+# constant, or pass entry_engine="V1"/"V2" explicitly to
+# BacktestEngine(...); no code edits are required either way. Default
+# is "V1" so existing behavior is completely unchanged unless a caller
+# opts in to "V2" or "BOTH".
+# ---------------------------------------------------------------------
+ENTRY_ENGINE = "V1"   # "V1" | "V2" | "BOTH"
+VALID_ENTRY_ENGINES = ("V1", "V2", "BOTH")
