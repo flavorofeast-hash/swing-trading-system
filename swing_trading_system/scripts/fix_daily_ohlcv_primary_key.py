@@ -22,8 +22,8 @@ SQLite only treats a column as an alias for the row's autoincrementing
 rowid when it is declared with the exact type "INTEGER" AND is the
 table's PRIMARY KEY. "INT" (no PRIMARY KEY) is an ordinary nullable
 column. This was silently harmless for single-row commits (SQLAlchemy
-falls back to cursor.lastrowid, which happens to return *a* value even
-though it no longer matches what's actually stored in `id`), but the
+falls back to cursor.lastrowid, which happens to return a value even
+though it no longer matched what's actually stored in `id`), but the
 moment a commit flushes more than one brand-new row at once -- exactly
 what src/data/data_ingestion.py's save_ohlcv() does on every real
 symbol download -- SQLAlchemy cannot resolve a primary key for the
@@ -143,11 +143,24 @@ def main():
         )
 
         cur.execute("ALTER TABLE daily_ohlcv RENAME TO daily_ohlcv_pre_id_fix_backup")
+        # SQLite index names are unique database-wide, not per-table --
+        # renaming the table above carries its existing indexes along
+        # *under their original names*, now pointing at the backup
+        # table. Drop them there (the backup is never queried, it does
+        # not need indexes) before creating same-named indexes on the
+        # rebuilt table below, otherwise a later `CREATE INDEX IF NOT
+        # EXISTS ON daily_ohlcv` silently no-ops against the name
+        # collision and the live table ends up with no indexes at all
+        # -- exactly the bug this comment is here to prevent recurring.
+        cur.execute("DROP INDEX IF EXISTS uq_daily_ohlcv_symbol_date")
+        cur.execute("DROP INDEX IF EXISTS ix_daily_ohlcv_symbol")
+        cur.execute("DROP INDEX IF EXISTS ix_daily_ohlcv_date")
+
         cur.execute("ALTER TABLE daily_ohlcv_id_fixed RENAME TO daily_ohlcv")
 
-        cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_daily_ohlcv_symbol_date ON daily_ohlcv(symbol, date)")
-        cur.execute("CREATE INDEX IF NOT EXISTS ix_daily_ohlcv_symbol ON daily_ohlcv(symbol)")
-        cur.execute("CREATE INDEX IF NOT EXISTS ix_daily_ohlcv_date ON daily_ohlcv(date)")
+        cur.execute("CREATE UNIQUE INDEX uq_daily_ohlcv_symbol_date ON daily_ohlcv(symbol, date)")
+        cur.execute("CREATE INDEX ix_daily_ohlcv_symbol ON daily_ohlcv(symbol)")
+        cur.execute("CREATE INDEX ix_daily_ohlcv_date ON daily_ohlcv(date)")
 
         con.commit()
     except Exception:

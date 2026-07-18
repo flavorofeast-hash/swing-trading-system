@@ -1,7 +1,10 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+import logging
+import re
 from SmartApi import SmartConnect
+from logzero import logger as _smartapi_sdk_logger
 import pyotp
 import pandas as pd
 from datetime import datetime, timedelta
@@ -9,6 +12,46 @@ from src.utils.logger import get_logger
 from config.settings import API_KEYS, validate_credentials
 
 logger = get_logger("angel_one")
+
+# ---------------------------------------------------------------------
+# The SmartApi SDK writes its own logs via a separate global logger
+# (logzero, not this project's src/utils/logger.py) to logs/<date>/app.log
+# on every SmartConnect() construction, and its error-path log calls
+# include the full request -- headers (X-PrivateKey) and body
+# (clientcode, password, totp) -- verbatim. This filter redacts known
+# secret-bearing fields/values before any handler writes them to disk,
+# so this cannot leak a credential again regardless of what value is
+# rotated in. Attached once, at import time, to the SDK's logger itself
+# so it covers every handler that logger ever accumulates.
+# ---------------------------------------------------------------------
+class _SecretRedactingFilter(logging.Filter):
+    _FIELD_PATTERN = re.compile(
+        r"(password|totp|X-PrivateKey|clientcode)(['\"]?\s*[:=]\s*['\"]?)([^'\",}\s]+)",
+        re.IGNORECASE,
+    )
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            msg = record.getMessage()
+        except Exception:
+            return True
+        redacted = self._FIELD_PATTERN.sub(r"\1\2***REDACTED***", msg)
+        for secret in (
+            API_KEYS.get("angel_one_api_key"),
+            API_KEYS.get("angel_one_password"),
+            API_KEYS.get("angel_one_totp"),
+        ):
+            if secret:
+                redacted = redacted.replace(secret, "***REDACTED***")
+        if redacted != msg:
+            record.msg = redacted
+            record.args = ()
+        return True
+
+
+if not any(isinstance(f, _SecretRedactingFilter) for f in _smartapi_sdk_logger.filters):
+    _smartapi_sdk_logger.addFilter(_SecretRedactingFilter())
+
 
 class AngelOneClient:
     def __init__(self):

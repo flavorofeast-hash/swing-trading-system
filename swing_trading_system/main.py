@@ -52,7 +52,14 @@ def run_screening():
 
 def run_backtest():
     print("Running backtest...")
-    engine = BacktestEngine(strategy=None, initial_capital=500000)
+    # BacktestEngine's constructor is (capital=, universe_symbols=,
+    # data_feed=, entry_engine=) as of M4 -- this call previously used
+    # a pre-M4 signature (strategy=, initial_capital=) that no longer
+    # exists on the class, so this menu option crashed unconditionally.
+    # Fixed to the current signature only; still a stub (see M4 design
+    # doc for the full process_day()/finalize() driven run used in
+    # M4.7-M4.9 -- wiring that up here is out of this fix's scope).
+    engine = BacktestEngine(capital=500000)
     print("Requires historical data")
 
 def launch_dashboard():
@@ -94,23 +101,4 @@ def main():
     parser.add_argument("--screen", action="store_true")
     parser.add_argument("--backtest", action="store_true")
     parser.add_argument("--dashboard", action="store_true")
-    parser.add_argument("--menu", action="store_true")
-    args = parser.parse_args()
-
-    if not any(vars(args).values()):
-        args.menu = True
-    if args.init:
-        init_system()
-    if args.update_data:
-        update_data()
-    if args.screen:
-        run_screening()
-    if args.backtest:
-        run_backtest()
-    if args.dashboard:
-        launch_dashboard()
-    if args.menu:
-        show_menu()
-
-if __name__ == "__main__":
-    main()
+ 
