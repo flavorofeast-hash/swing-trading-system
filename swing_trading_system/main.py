@@ -5,6 +5,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import argparse
 import json
+import logging
 import time as _time
 from datetime import date, datetime
 
@@ -14,9 +15,29 @@ from src.data.data_ingestion import DataIngestion
 from src.data.providers.angel_one import AngelOneProvider
 from src.screeners.master_screener import MasterScreener
 from src.backtest.engine import BacktestEngine
+from src.notifications import notify_all
+from src.health_monitor import record_run_outcome, generate_health_report
 from src.utils.logger import get_logger
 
 logger = get_logger("main")
+
+
+class _WarningCollector(logging.Handler):
+    """Collects WARNING+ log records emitted anywhere during a daily auto
+    run, for the "Any warnings" field of the daily report (Phase 2).
+    Attached to the root logger only for the duration of daily_auto_run().
+    Every module's logger (src/utils/logger.py's get_logger()) propagates
+    to root by default -- none of them set propagate=False -- so this
+    sees every warning across the whole run without modifying any of
+    those modules."""
+
+    def __init__(self):
+        super().__init__(level=logging.WARNING)
+        self.messages = []
+        self.setFormatter(logging.Formatter("%(levelname)s | %(name)s | %(message)s"))
+
+    def emit(self, record):
+        self.messages.append(self.format(record))
 
 def print_banner():
     print("\n" + "="*60)
@@ -101,6 +122,21 @@ def _persist_screening_results(results):
             json.dump(snapshot, f, indent=2, default=str)
 
 
+def _persist_daily_report(report: dict) -> None:
+    """Write the daily execution report (Phase 2) to reports/, mirroring
+    _persist_screening_results()'s dated + "latest" pattern. Plain JSON
+    snapshot only -- no new database table, no trading-logic involvement;
+    every field in `report` is derived from data daily_auto_run() already
+    computes for its console summary and log line."""
+    reports_dir = Path(__file__).parent / "reports"
+    reports_dir.mkdir(exist_ok=True)
+    dated_path = reports_dir / f"daily_run_{date.today().strftime('%Y%m%d')}.json"
+    latest_path = reports_dir / "daily_run_latest.json"
+    for path in (dated_path, latest_path):
+        with open(path, "w") as f:
+            json.dump(report, f, indent=2, default=str)
+
+
 def _refresh_dashboard_data() -> None:
     """Detect whether the dashboard's data needs refreshing and prepare
     it, without opening a browser or touching src/dashboard/app.py.
@@ -125,7 +161,7 @@ def _refresh_dashboard_data() -> None:
         raise RuntimeError("screening_latest.json is stale (not today's date)")
 
 
-def daily_auto_run(live_provider=None) -> int:
+def daily_auto_run(live_provider=None, notifiers=None) -> int:
     """The full daily workflow, non-interactive, for `python main.py
     --auto` and Menu Option 6. Every step below is an existing call
     (AngelOneProvider.health_check(), DataIngestion.run_full_update(),
@@ -139,6 +175,11 @@ def daily_auto_run(live_provider=None) -> int:
     dependency-injection pattern DataIngestion.__init__ already uses,
     not a new abstraction.
 
+    notifiers: optional injected list of notifications.NotificationProvider
+    (or compatible stubs), passed straight through to notify_all() --
+    lets tests exercise the notification step without ever calling a
+    real Telegram/SMTP endpoint.
+
     Steps 2-4 of the spec (update market data / run validation / save
     to database) are one existing call, DataIngestion.run_full_update(),
     which already runs validate_symbol_ohlcv()/detect_bad_ohlc() before
@@ -149,99 +190,177 @@ def daily_auto_run(live_provider=None) -> int:
     start = _time.perf_counter()
     steps = {}  # label -> True (ok) / False (failed) / None (skipped)
     qualified_count = 0
+    symbols_updated = 0
+    results = []
 
-    print("\n========== DAILY AUTO RUN ==========\n")
+    warning_collector = _WarningCollector()
+    logging.getLogger().addHandler(warning_collector)
 
-    # Step 1: Authenticate
-    provider = live_provider or AngelOneProvider()
     try:
-        logged_in = bool(provider.health_check())
-    except Exception as e:
-        logged_in = False
-        logger.error(f"Daily auto run: login step raised: {e}")
-    steps["Login"] = logged_in
-    print(f"{'✓' if logged_in else '✗'} Login")
-    if not logged_in:
-        logger.error("Daily auto run: Angel One authentication failed")
+        print("\n========== DAILY AUTO RUN ==========\n")
 
-    # Steps 2-4: Update market data / validation / database
-    if steps["Login"]:
+        # Step 1: Authenticate
+        provider = live_provider or AngelOneProvider()
         try:
-            ingestion = DataIngestion(live_provider=provider)
-            ingestion.run_full_update()
-            steps["Market Data Updated"] = True
-            steps["Validation Completed"] = True
-            steps["Database Updated"] = True
-            print("✓ Market Data Updated")
-            print("✓ Validation Completed")
-            print("✓ Database Updated")
+            logged_in = bool(provider.health_check())
         except Exception as e:
-            steps["Market Data Updated"] = False
-            steps["Validation Completed"] = False
-            steps["Database Updated"] = False
-            logger.error(f"Daily auto run: market data update failed: {e}")
-            print("✗ Market Data Updated")
-            print("✗ Validation Completed")
-            print("✗ Database Updated")
-    else:
-        steps["Market Data Updated"] = None
-        steps["Validation Completed"] = None
-        steps["Database Updated"] = None
-        logger.warning("Daily auto run: skipping market data update -- login failed")
-        print("- Market Data Updated (skipped: login failed)")
-        print("- Validation Completed (skipped: login failed)")
-        print("- Database Updated (skipped: login failed)")
+            logged_in = False
+            logger.error(f"Daily auto run: login step raised: {e}")
+        steps["Login"] = logged_in
+        print(f"{'✓' if logged_in else '✗'} Login")
+        if not logged_in:
+            logger.error("Daily auto run: Angel One authentication failed")
 
-    # Step 5+6: Screening + persist results (continues even if the
-    # market data update above failed or was skipped -- screening reads
-    # whatever is already in daily_ohlcv, so it is safe to attempt on
-    # existing historical data even without a fresh live pull today).
+        # Steps 2-4: Update market data / validation / database
+        if steps["Login"]:
+            try:
+                ingestion = DataIngestion(live_provider=provider)
+                symbols_updated = ingestion.run_full_update()
+                steps["Market Data Updated"] = True
+                steps["Validation Completed"] = True
+                steps["Database Updated"] = True
+                print("✓ Market Data Updated")
+                print("✓ Validation Completed")
+                print("✓ Database Updated")
+            except Exception as e:
+                steps["Market Data Updated"] = False
+                steps["Validation Completed"] = False
+                steps["Database Updated"] = False
+                logger.error(f"Daily auto run: market data update failed: {e}")
+                print("✗ Market Data Updated")
+                print("✗ Validation Completed")
+                print("✗ Database Updated")
+        else:
+            steps["Market Data Updated"] = None
+            steps["Validation Completed"] = None
+            steps["Database Updated"] = None
+            logger.warning("Daily auto run: skipping market data update -- login failed")
+            print("- Market Data Updated (skipped: login failed)")
+            print("- Validation Completed (skipped: login failed)")
+            print("- Database Updated (skipped: login failed)")
+
+        # Step 5+6: Screening + persist results (continues even if the
+        # market data update above failed or was skipped -- screening reads
+        # whatever is already in daily_ohlcv, so it is safe to attempt on
+        # existing historical data even without a fresh live pull today).
+        try:
+            screener = MasterScreener()
+            universe_source = DataIngestion()
+            results = screener.screen_universe(universe_source.nifty_50_symbols)
+            _persist_screening_results(results)
+            qualified_count = len(results)
+            steps["Screening Completed"] = True
+            print("✓ Screening Completed")
+        except Exception as e:
+            steps["Screening Completed"] = False
+            logger.error(f"Daily auto run: screening failed: {e}")
+            print("✗ Screening Completed")
+
+        # Step 7: Dashboard data refresh (no browser, no app.py changes)
+        try:
+            _refresh_dashboard_data()
+            steps["Dashboard Refreshed"] = True
+            print("✓ Dashboard Refreshed")
+        except Exception as e:
+            steps["Dashboard Refreshed"] = False
+            logger.error(f"Daily auto run: dashboard refresh failed: {e}")
+            print("✗ Dashboard Refreshed")
+
+        # Step 8: Execution summary
+        elapsed = _time.perf_counter() - start
+        minutes, seconds = divmod(int(elapsed), 60)
+        failed = [k for k, v in steps.items() if v is False]
+        skipped = [k for k, v in steps.items() if v is None]
+        if not failed and not skipped:
+            status = "SUCCESS"
+        elif steps.get("Screening Completed"):
+            status = "PARTIAL"
+        else:
+            status = "FAILED"
+
+        print(f"\nQualified Setups: {qualified_count}")
+        print(f"\nExecution Time:\n{minutes:02d}:{seconds:02d}")
+        print(f"\nStatus:\n{status}")
+        print("\n=====================================\n")
+
+        logger.info(
+            f"Daily auto run finished: status={status} qualified={qualified_count} "
+            f"elapsed={minutes:02d}:{seconds:02d} failed={failed} skipped={skipped}"
+        )
+    finally:
+        # Detach the collector regardless of outcome above -- a leaked
+        # handler on the root logger would double-collect (or leak
+        # memory) across repeated in-process calls, e.g. in tests that
+        # invoke daily_auto_run() more than once.
+        logging.getLogger().removeHandler(warning_collector)
+
+    # Step 9 (Phase 2): build + persist the daily execution report.
+    # Best-effort like everything past screening -- a report-write
+    # failure is logged, not raised, and does not change `status` or
+    # the return code below.
     try:
-        screener = MasterScreener()
-        universe_source = DataIngestion()
-        results = screener.screen_universe(universe_source.nifty_50_symbols)
-        _persist_screening_results(results)
-        qualified_count = len(results)
-        steps["Screening Completed"] = True
-        print("✓ Screening Completed")
+        report = {
+            "run_date": date.today().isoformat(),
+            "run_datetime": datetime.now().isoformat(timespec="seconds"),
+            "execution_duration": f"{minutes:02d}:{seconds:02d}",
+            "execution_duration_seconds": round(elapsed, 1),
+            "market_update_status": steps.get("Market Data Updated"),
+            "symbols_updated": symbols_updated,
+            "screening_completed": bool(steps.get("Screening Completed")),
+            "qualified_setups": qualified_count,
+            "top_setups": [
+                {"symbol": r["symbol"], "master_score": r["master_score"], "setup_type": r["setup_type"]}
+                for r in results[:5]
+            ],
+            "warnings": warning_collector.messages,
+            "exit_status": status,
+        }
+        _persist_daily_report(report)
+        print("✓ Daily Report Written")
     except Exception as e:
-        steps["Screening Completed"] = False
-        logger.error(f"Daily auto run: screening failed: {e}")
-        print("✗ Screening Completed")
+        logger.error(f"Daily auto run: report persistence failed: {e}")
+        print("✗ Daily Report Written")
 
-    # Step 7: Dashboard data refresh (no browser, no app.py changes)
+    # Step 10 (Phase 3): send a run summary through the notification
+    # layer, best-effort. Per spec, notification failure -- including no
+    # provider being configured at all -- must never fail the run itself,
+    # so this is deliberately outside the failed/skipped/status logic
+    # above and wrapped in its own try/except.
     try:
-        _refresh_dashboard_data()
-        steps["Dashboard Refreshed"] = True
-        print("✓ Dashboard Refreshed")
+        notify_message = (
+            f"Swing Trading System - Daily Auto Run\n"
+            f"Status: {status}\n"
+            f"Qualified Setups: {qualified_count}\n"
+            f"Symbols Updated: {symbols_updated}\n"
+            f"Execution Time: {minutes:02d}:{seconds:02d}\n"
+            f"Warnings: {len(warning_collector.messages)}\n"
+            f"Failed steps: {', '.join(failed) if failed else 'none'}\n"
+            f"Skipped steps: {', '.join(skipped) if skipped else 'none'}"
+        )
+        notify_result = notify_all(notify_message, providers=notifiers)
+        if notify_result["sent_via"]:
+            logger.info(f"Daily auto run: notification sent via {notify_result['sent_via']}")
+            print(f"✓ Notification Sent ({notify_result['sent_via']})")
+        else:
+            logger.info("Daily auto run: no notification provider succeeded or was configured")
+            print("- Notification Sent (skipped: no provider configured)")
     except Exception as e:
-        steps["Dashboard Refreshed"] = False
-        logger.error(f"Daily auto run: dashboard refresh failed: {e}")
-        print("✗ Dashboard Refreshed")
+        logger.error(f"Daily auto run: notification step raised unexpectedly: {e}")
+        print("- Notification Sent (error, run continues)")
 
-    # Step 8: Execution summary
-    elapsed = _time.perf_counter() - start
-    minutes, seconds = divmod(int(elapsed), 60)
-    failed = [k for k, v in steps.items() if v is False]
-    skipped = [k for k, v in steps.items() if v is None]
-    if not failed and not skipped:
-        status = "SUCCESS"
-    elif steps.get("Screening Completed"):
-        status = "PARTIAL"
-    else:
-        status = "FAILED"
+    # Step 11 (Phase 4): record this run's outcome and refresh the health
+    # snapshot (reports/system_health.json). Best-effort, like the report
+    # and notification steps above -- a health-monitoring failure must
+    # not fail the daily run itself.
+    try:
+        record_run_outcome(status, steps.get("Login", False))
+        generate_health_report()
+        print("✓ Health Report Updated")
+    except Exception as e:
+        logger.error(f"Daily auto run: health monitoring step failed: {e}")
+        print("✗ Health Report Updated")
 
-    print(f"\nQualified Setups: {qualified_count}")
-    print(f"\nExecution Time:\n{minutes:02d}:{seconds:02d}")
-    print(f"\nStatus:\n{status}")
-    print("\n=====================================\n")
-
-    logger.info(
-        f"Daily auto run finished: status={status} qualified={qualified_count} "
-        f"elapsed={minutes:02d}:{seconds:02d} failed={failed} skipped={skipped}"
-    )
-
-    # Step 9: Return code -- 0 only if every step actually ran and
+    # Step 12: Return code -- 0 only if every step actually ran and
     # succeeded; any failed or skipped step returns 1, so a scheduler
     # (or a person checking Task Scheduler's last result) can tell a
     # run needs attention without parsing the log.

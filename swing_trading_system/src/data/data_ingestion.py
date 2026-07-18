@@ -158,8 +158,15 @@ class DataIngestion:
         start = end - timedelta(days=days)
         return self.live_provider.get_stock_ohlcv(symbol, start, end)
 
-    def update_all_stocks(self):
+    def update_all_stocks(self) -> int:
+        """Returns the count of symbols that actually had a row saved
+        this run (i.e. Angel One returned data and at least one candle
+        survived validation) -- added so callers (the daily auto-run
+        report) can report "symbols updated" without re-deriving it by
+        re-querying the database. Purely a return-value addition; the
+        fetch/validate/save behavior for each symbol is unchanged."""
         logger.info(f"Updating {len(self.nifty_50_symbols)} stocks via {self.live_provider.name}...")
+        updated_count = 0
         for i, symbol in enumerate(self.nifty_50_symbols):
             df = self.fetch_angel_data(symbol)
             if not df.empty:
@@ -183,19 +190,22 @@ class DataIngestion:
                     df = df.drop(bad_rows.index)
                 if not df.empty:
                     self.save_ohlcv(df, source=self.live_provider.name)
+                    updated_count += 1
             if (i + 1) % 10 == 0:
                 logger.info(f"Progress: {i+1}/{len(self.nifty_50_symbols)}")
             time.sleep(0.3)
         logger.info("Update complete!")
+        return updated_count
 
-    def run_full_update(self):
+    def run_full_update(self) -> int:
         logger.info("=" * 60)
         logger.info("FULL DATA UPDATE")
         logger.info("=" * 60)
-        self.update_all_stocks()
+        updated_count = self.update_all_stocks()
         logger.info("=" * 60)
         logger.info("COMPLETE")
         logger.info("=" * 60)
+        return updated_count
 
 
 def main():

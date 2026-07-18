@@ -153,6 +153,19 @@ TELEGRAM_CONFIG = {
     "chat_id": os.getenv("TELEGRAM_CHAT_ID", ""),
 }
 
+# Email fallback for the daily auto-run notification layer (Phase 3).
+# No values are set in .env today -- absent by default, same as every
+# other credential here, and the notification layer is required to
+# detect that and skip gracefully rather than treat it as an error.
+EMAIL_CONFIG = {
+    "smtp_host": os.getenv("SMTP_HOST", ""),
+    "smtp_port": os.getenv("SMTP_PORT", "587"),
+    "smtp_user": os.getenv("SMTP_USER", ""),
+    "smtp_password": os.getenv("SMTP_PASSWORD", ""),
+    "from_addr": os.getenv("EMAIL_FROM", ""),
+    "to_addr": os.getenv("EMAIL_TO", ""),
+}
+
 _PLACEHOLDER_VALUES = {
     "", "your_angel_one_api_key_here", "your_client_id_here",
     "your_password_here", "your_totp_secret_here",
@@ -168,6 +181,10 @@ def validate_credentials(require: list = None) -> list:
     (main.py, auto_alert.py) should refuse to run live actions -- broker
     login, Telegram sends -- when this returns anything.
     """
+    # Core fields, checked by default (unchanged from before Phase 3) --
+    # callers gating a broker login or a Telegram send on "no problems"
+    # must not start failing just because email is unconfigured, since
+    # email is an optional fallback channel, not a requirement.
     fields = {
         "ANGEL_ONE_API_KEY": API_KEYS["angel_one_api_key"],
         "ANGEL_ONE_CLIENT_ID": API_KEYS["angel_one_client_id"],
@@ -176,7 +193,19 @@ def validate_credentials(require: list = None) -> list:
         "TELEGRAM_BOT_TOKEN": TELEGRAM_CONFIG["bot_token"],
         "TELEGRAM_CHAT_ID": TELEGRAM_CONFIG["chat_id"],
     }
+    # Optional fields -- only checked when explicitly asked for via
+    # `require=[...]` (the notification layer does this to decide
+    # whether EmailNotifier can run), so they never affect the
+    # zero-argument "is core trading config OK" check above.
+    optional_fields = {
+        "SMTP_HOST": EMAIL_CONFIG["smtp_host"],
+        "SMTP_USER": EMAIL_CONFIG["smtp_user"],
+        "SMTP_PASSWORD": EMAIL_CONFIG["smtp_password"],
+        "EMAIL_FROM": EMAIL_CONFIG["from_addr"],
+        "EMAIL_TO": EMAIL_CONFIG["to_addr"],
+    }
     if require:
+        fields = {**fields, **optional_fields}
         fields = {k: v for k, v in fields.items() if k in require}
     return [
         f"{name} is missing or still a placeholder value (check .env)"

@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+import json
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -30,18 +31,67 @@ def render_portfolio():
     c3.metric("P&L", "Rs.45,000", "+9%")
     c4.metric("Positions", "5/10")
 
+def _load_live_watchlist():
+    """Read reports/screening_latest.json -- written by main.py's
+    _persist_screening_results(), from both Menu Option 3 (Run Screening
+    Engine) and the daily auto-run -- and shape it for display.
+
+    MasterScreener.screen_universe() (src/screeners/master_screener.py)
+    returns a flat, unranked-by-category list (every qualified setup's
+    "setup_type" is currently the literal string "multi" -- there is no
+    per-category classifier anywhere in the screening code). Splitting
+    results into the four watchlist tabs below by category would mean
+    inventing classification logic that does not exist today, which is
+    out of scope for a Phase 5 "swap the data source, don't redesign or
+    add features" change. So every tab shows the same live, ranked list
+    until a real per-category screener exists.
+
+    Returns (df, snapshot) on success, or (None, None) if no live
+    snapshot has been generated yet (screening never run).
+    """
+    path = Path(__file__).parent.parent.parent / "reports" / "screening_latest.json"
+    if not path.exists():
+        return None, None
+    try:
+        with open(path) as f:
+            snapshot = json.load(f)
+    except Exception:
+        return None, None
+
+    results = snapshot.get("results", [])
+    if not results:
+        return pd.DataFrame(columns=["Symbol", "Score", "Setup", "Entry"]), snapshot
+
+    df = pd.DataFrame([
+        {
+            "Symbol": r["symbol"].replace(".NS", ""),
+            "Score": r["master_score"],
+            "Setup": r["setup_type"],
+            "Entry": f"Rs.{r['entry_price']:,.2f}",
+        }
+        for r in results
+    ])
+    return df, snapshot
+
+
 def render_watchlists():
     st.subheader("🔍 Watchlists")
+    df, snapshot = _load_live_watchlist()
+    if df is None:
+        st.info("No live screening data yet. Run Menu Option 3 (Run Screening Engine) "
+                 "or Daily Auto Run to populate this.")
+        return
+    st.caption(
+        f"Live data as of {snapshot.get('generated_at', 'unknown')} -- "
+        f"{snapshot.get('qualified_count', len(df))} qualified setup(s)"
+    )
     tabs = st.tabs(["Fresh Breakouts", "Near Breakouts", "VCP Ready", "Pullbacks"])
     for tab in tabs:
         with tab:
-            df = pd.DataFrame({
-                "Symbol": ["RELIANCE", "TCS", "INFY"],
-                "Score": [92, 88, 85],
-                "Setup": ["VCP", "Pullback", "Momentum"],
-                "Entry": ["Rs.2,550", "Rs.4,200", "Rs.1,850"],
-            })
-            st.dataframe(df, use_container_width=True)
+            if df.empty:
+                st.write("No qualified setups today.")
+            else:
+                st.dataframe(df, use_container_width=True)
 
 def render_charts():
     st.subheader("📈 Performance")
