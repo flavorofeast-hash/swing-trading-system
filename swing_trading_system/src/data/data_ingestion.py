@@ -9,7 +9,7 @@ from config.settings import RAW_DATA_DIR, UNIVERSE_FILTERS
 from src.utils.database_models import DailyOHLCV, IndexOHLCV, get_session
 from src.utils.logger import get_logger
 from src.data.providers import MarketDataProvider, YahooFinanceProvider, AngelOneProvider
-from src.data.validation import validate_symbol_ohlcv, log_issues
+from src.data.validation import validate_symbol_ohlcv, log_issues, detect_bad_ohlc
 
 logger = get_logger("data_ingestion")
 
@@ -163,7 +163,26 @@ class DataIngestion:
         for i, symbol in enumerate(self.nifty_50_symbols):
             df = self.fetch_angel_data(symbol)
             if not df.empty:
-                self.save_ohlcv(df, source=self.live_provider.name)
+                # Validate before committing (reuses the same
+                # validate_symbol_ohlcv()/log_issues() the backfill path
+                # already uses -- backfill_symbol(), above -- previously
+                # this live path did not validate at all). Issues are
+                # logged to DataQualityIssue regardless of type; rows
+                # detect_bad_ohlc() flags as structurally invalid
+                # (high<low, non-positive price, negative volume, etc.)
+                # are additionally dropped before save_ohlcv() so bad
+                # candles cannot enter daily_ohlcv.
+                clean_symbol = symbol.replace(".NS", "")
+                dates = pd.to_datetime(df["date"])
+                issues = validate_symbol_ohlcv(df, clean_symbol, dates.min().date(), dates.max().date())
+                if issues:
+                    log_issues(issues)
+                bad_rows = detect_bad_ohlc(df)
+                if not bad_rows.empty:
+                    logger.warning(f"Rejecting {len(bad_rows)} invalid candle(s) for {symbol}")
+                    df = df.drop(bad_rows.index)
+                if not df.empty:
+                    self.save_ohlcv(df, source=self.live_provider.name)
             if (i + 1) % 10 == 0:
                 logger.info(f"Progress: {i+1}/{len(self.nifty_50_symbols)}")
             time.sleep(0.3)
