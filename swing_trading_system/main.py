@@ -4,11 +4,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import argparse
-from datetime import datetime
+import json
+import time as _time
+from datetime import date, datetime
 
 from config.settings import BASE_DIR
 from src.utils.database_setup import setup_database
 from src.data.data_ingestion import DataIngestion
+from src.data.providers.angel_one import AngelOneProvider
 from src.screeners.master_screener import MasterScreener
 from src.backtest.engine import BacktestEngine
 from src.utils.logger import get_logger
@@ -63,7 +66,187 @@ def run_backtest():
     print("Requires historical data")
 
 def launch_dashboard():
+    # Manual launch -- unchanged. The non-interactive data-refresh
+    # behavior required for --auto lives in _refresh_dashboard_data()
+    # below, which is a separate step used only by daily_auto_run().
     print("Launch dashboard: streamlit run src/dashboard/app.py")
+
+
+# -----------------------------------------------------------------------
+# Daily Auto Run -- orchestration only. Every step below calls existing,
+# unmodified classes/functions (DataIngestion, MasterScreener,
+# AngelOneProvider); nothing here re-implements screening, scoring,
+# validation, or data-fetch logic. See main.py's git history for the
+# full rationale of each design choice made here.
+# -----------------------------------------------------------------------
+def _persist_screening_results(results):
+    """Write today's screening results, exactly as screen_universe()
+    returns them (no reformatting, no new fields), to reports/ -- an
+    existing directory that was already part of the project structure
+    but previously unused. Not a new database table or model: a plain
+    JSON snapshot only, so the daily run leaves a record even when
+    nobody is watching the console."""
+    reports_dir = Path(__file__).parent / "reports"
+    reports_dir.mkdir(exist_ok=True)
+    snapshot = {
+        "date": date.today().isoformat(),
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "qualified_count": len(results),
+        "results": results,
+    }
+    dated_path = reports_dir / f"screening_{date.today().isoformat()}.json"
+    latest_path = reports_dir / "screening_latest.json"
+    for path in (dated_path, latest_path):
+        with open(path, "w") as f:
+            json.dump(snapshot, f, indent=2, default=str)
+
+
+def _refresh_dashboard_data() -> None:
+    """Detect whether the dashboard's data needs refreshing and prepare
+    it, without opening a browser or touching src/dashboard/app.py.
+
+    src/dashboard/app.py currently renders entirely hardcoded/placeholder
+    values (confirmed by reading it: no database query, no file read
+    anywhere in it) -- there is no existing live data source for it to
+    refresh yet. This step's job is therefore limited to what actually
+    exists today: confirming reports/screening_latest.json (written by
+    _persist_screening_results, immediately above) is present and dated
+    today, since that is the one real, current artifact a future
+    dashboard update could read. Raises if it's missing or stale, so a
+    genuine problem still counts as a failed step rather than a silent
+    no-op.
+    """
+    latest_path = Path(__file__).parent / "reports" / "screening_latest.json"
+    if not latest_path.exists():
+        raise RuntimeError("screening_latest.json not found -- screening must complete before dashboard refresh")
+    with open(latest_path) as f:
+        snapshot = json.load(f)
+    if snapshot.get("date") != date.today().isoformat():
+        raise RuntimeError("screening_latest.json is stale (not today's date)")
+
+
+def daily_auto_run(live_provider=None) -> int:
+    """The full daily workflow, non-interactive, for `python main.py
+    --auto` and Menu Option 6. Every step below is an existing call
+    (AngelOneProvider.health_check(), DataIngestion.run_full_update(),
+    MasterScreener.screen_universe()) -- this function only sequences
+    them, handles per-step failure, and reports a summary + exit code.
+    No prompts, no input() calls anywhere on this path, so it is safe
+    to invoke from Windows Task Scheduler or cron with no one watching.
+
+    live_provider: optional injected AngelOneProvider (or compatible
+    stub), for testing without a real broker connection -- the same
+    dependency-injection pattern DataIngestion.__init__ already uses,
+    not a new abstraction.
+
+    Steps 2-4 of the spec (update market data / run validation / save
+    to database) are one existing call, DataIngestion.run_full_update(),
+    which already runs validate_symbol_ohlcv()/detect_bad_ohlc() before
+    every save (see the data-validation fix). They cannot fail
+    independently of each other in the current implementation, so they
+    are attempted and reported together.
+    """
+    start = _time.perf_counter()
+    steps = {}  # label -> True (ok) / False (failed) / None (skipped)
+    qualified_count = 0
+
+    print("\n========== DAILY AUTO RUN ==========\n")
+
+    # Step 1: Authenticate
+    provider = live_provider or AngelOneProvider()
+    try:
+        logged_in = bool(provider.health_check())
+    except Exception as e:
+        logged_in = False
+        logger.error(f"Daily auto run: login step raised: {e}")
+    steps["Login"] = logged_in
+    print(f"{'✓' if logged_in else '✗'} Login")
+    if not logged_in:
+        logger.error("Daily auto run: Angel One authentication failed")
+
+    # Steps 2-4: Update market data / validation / database
+    if steps["Login"]:
+        try:
+            ingestion = DataIngestion(live_provider=provider)
+            ingestion.run_full_update()
+            steps["Market Data Updated"] = True
+            steps["Validation Completed"] = True
+            steps["Database Updated"] = True
+            print("✓ Market Data Updated")
+            print("✓ Validation Completed")
+            print("✓ Database Updated")
+        except Exception as e:
+            steps["Market Data Updated"] = False
+            steps["Validation Completed"] = False
+            steps["Database Updated"] = False
+            logger.error(f"Daily auto run: market data update failed: {e}")
+            print("✗ Market Data Updated")
+            print("✗ Validation Completed")
+            print("✗ Database Updated")
+    else:
+        steps["Market Data Updated"] = None
+        steps["Validation Completed"] = None
+        steps["Database Updated"] = None
+        logger.warning("Daily auto run: skipping market data update -- login failed")
+        print("- Market Data Updated (skipped: login failed)")
+        print("- Validation Completed (skipped: login failed)")
+        print("- Database Updated (skipped: login failed)")
+
+    # Step 5+6: Screening + persist results (continues even if the
+    # market data update above failed or was skipped -- screening reads
+    # whatever is already in daily_ohlcv, so it is safe to attempt on
+    # existing historical data even without a fresh live pull today).
+    try:
+        screener = MasterScreener()
+        universe_source = DataIngestion()
+        results = screener.screen_universe(universe_source.nifty_50_symbols)
+        _persist_screening_results(results)
+        qualified_count = len(results)
+        steps["Screening Completed"] = True
+        print("✓ Screening Completed")
+    except Exception as e:
+        steps["Screening Completed"] = False
+        logger.error(f"Daily auto run: screening failed: {e}")
+        print("✗ Screening Completed")
+
+    # Step 7: Dashboard data refresh (no browser, no app.py changes)
+    try:
+        _refresh_dashboard_data()
+        steps["Dashboard Refreshed"] = True
+        print("✓ Dashboard Refreshed")
+    except Exception as e:
+        steps["Dashboard Refreshed"] = False
+        logger.error(f"Daily auto run: dashboard refresh failed: {e}")
+        print("✗ Dashboard Refreshed")
+
+    # Step 8: Execution summary
+    elapsed = _time.perf_counter() - start
+    minutes, seconds = divmod(int(elapsed), 60)
+    failed = [k for k, v in steps.items() if v is False]
+    skipped = [k for k, v in steps.items() if v is None]
+    if not failed and not skipped:
+        status = "SUCCESS"
+    elif steps.get("Screening Completed"):
+        status = "PARTIAL"
+    else:
+        status = "FAILED"
+
+    print(f"\nQualified Setups: {qualified_count}")
+    print(f"\nExecution Time:\n{minutes:02d}:{seconds:02d}")
+    print(f"\nStatus:\n{status}")
+    print("\n=====================================\n")
+
+    logger.info(
+        f"Daily auto run finished: status={status} qualified={qualified_count} "
+        f"elapsed={minutes:02d}:{seconds:02d} failed={failed} skipped={skipped}"
+    )
+
+    # Step 9: Return code -- 0 only if every step actually ran and
+    # succeeded; any failed or skipped step returns 1, so a scheduler
+    # (or a person checking Task Scheduler's last result) can tell a
+    # run needs attention without parsing the log.
+    return 0 if status == "SUCCESS" else 1
+
 
 def show_menu():
     print_banner()
@@ -75,6 +258,7 @@ def show_menu():
         print("3. Run Screening Engine")
         print("4. Run Backtest")
         print("5. Launch Dashboard")
+        print("6. Daily Auto Run")
         print("0. Exit")
         print("-"*40)
         choice = input("Select option: ").strip()
@@ -88,6 +272,8 @@ def show_menu():
             run_backtest()
         elif choice == "5":
             launch_dashboard()
+        elif choice == "6":
+            daily_auto_run()
         elif choice == "0":
             print("Goodbye!")
             break
@@ -101,4 +287,29 @@ def main():
     parser.add_argument("--screen", action="store_true")
     parser.add_argument("--backtest", action="store_true")
     parser.add_argument("--dashboard", action="store_true")
- 
+    parser.add_argument("--menu", action="store_true")
+    parser.add_argument("--auto", action="store_true",
+                         help="Run the full daily workflow non-interactively and exit "
+                              "(for Windows Task Scheduler / cron; no prompts, no GUI).")
+    args = parser.parse_args()
+
+    if args.auto:
+        sys.exit(daily_auto_run())
+
+    if not any(vars(args).values()):
+        args.menu = True
+    if args.init:
+        init_system()
+    if args.update_data:
+        update_data()
+    if args.screen:
+        run_screening()
+    if args.backtest:
+        run_backtest()
+    if args.dashboard:
+        launch_dashboard()
+    if args.menu:
+        show_menu()
+
+if __name__ == "__main__":
+    main()
