@@ -191,6 +191,8 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
     steps = {}  # label -> True (ok) / False (failed) / None (skipped)
     qualified_count = 0
     symbols_updated = 0
+    symbols_failed = 0
+    update_summary = {"processed": 0, "succeeded": 0, "failed": 0, "skipped": 0, "failed_symbols": [], "skipped_symbols": []}
     results = []
 
     warning_collector = _WarningCollector()
@@ -212,17 +214,32 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
             logger.error("Daily auto run: Angel One authentication failed")
 
         # Steps 2-4: Update market data / validation / database
+        # update_summary is a dict -- {"processed", "succeeded", "failed",
+        # "skipped", "failed_symbols", "skipped_symbols"} -- from
+        # DataIngestion.run_full_update() (Final Acceptance Audit Issue 2/3
+        # fix). A per-symbol failure no longer raises out of this call at
+        # all (each symbol is isolated inside update_all_stocks() now), so
+        # this try/except only catches a genuinely structural failure
+        # (e.g. the symbol list itself being unavailable).
         if steps["Login"]:
             try:
                 ingestion = DataIngestion(live_provider=provider)
-                symbols_updated = ingestion.run_full_update()
+                update_summary = ingestion.run_full_update()
+                symbols_updated = update_summary["succeeded"]
+                symbols_failed = update_summary["failed"]
                 steps["Market Data Updated"] = True
                 steps["Validation Completed"] = True
                 steps["Database Updated"] = True
                 print("✓ Market Data Updated")
                 print("✓ Validation Completed")
                 print("✓ Database Updated")
+                if symbols_failed:
+                    print(f"  ({symbols_failed} of {update_summary['processed']} symbol(s) failed -- see warnings)")
+                    logger.warning(f"Daily auto run: {symbols_failed} symbol(s) failed during market data update: {update_summary['failed_symbols']}")
             except Exception as e:
+                update_summary = {"processed": 0, "succeeded": 0, "failed": 0, "skipped": 0, "failed_symbols": [], "skipped_symbols": []}
+                symbols_updated = 0
+                symbols_failed = 0
                 steps["Market Data Updated"] = False
                 steps["Validation Completed"] = False
                 steps["Database Updated"] = False
@@ -231,6 +248,9 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
                 print("✗ Validation Completed")
                 print("✗ Database Updated")
         else:
+            update_summary = {"processed": 0, "succeeded": 0, "failed": 0, "skipped": 0, "failed_symbols": [], "skipped_symbols": []}
+            symbols_updated = 0
+            symbols_failed = 0
             steps["Market Data Updated"] = None
             steps["Validation Completed"] = None
             steps["Database Updated"] = None
@@ -271,7 +291,14 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
         minutes, seconds = divmod(int(elapsed), 60)
         failed = [k for k, v in steps.items() if v is False]
         skipped = [k for k, v in steps.items() if v is None]
-        if not failed and not skipped:
+        # Final Acceptance Audit Issue 2/3: a per-symbol market-data
+        # failure no longer raises (it's isolated inside
+        # update_all_stocks()), so `steps["Market Data Updated"]` alone
+        # can no longer signal "some symbols didn't actually update
+        # today." symbols_failed (from update_summary) is checked here
+        # explicitly so that outcome still downgrades status instead of
+        # silently reporting SUCCESS.
+        if not failed and not skipped and not symbols_failed:
             status = "SUCCESS"
         elif steps.get("Screening Completed"):
             status = "PARTIAL"
@@ -306,6 +333,11 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
             "execution_duration_seconds": round(elapsed, 1),
             "market_update_status": steps.get("Market Data Updated"),
             "symbols_updated": symbols_updated,
+            "symbols_processed": update_summary["processed"],
+            "symbols_succeeded": update_summary["succeeded"],
+            "symbols_failed": update_summary["failed"],
+            "symbols_skipped": update_summary["skipped"],
+            "failed_symbols": update_summary["failed_symbols"],
             "screening_completed": bool(steps.get("Screening Completed")),
             "qualified_setups": qualified_count,
             "top_setups": [
@@ -331,7 +363,8 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
             f"Swing Trading System - Daily Auto Run\n"
             f"Status: {status}\n"
             f"Qualified Setups: {qualified_count}\n"
-            f"Symbols Updated: {symbols_updated}\n"
+            f"Symbols Updated: {symbols_updated} (processed {update_summary['processed']}, "
+            f"failed {update_summary['failed']}, skipped {update_summary['skipped']})\n"
             f"Execution Time: {minutes:02d}:{seconds:02d}\n"
             f"Warnings: {len(warning_collector.messages)}\n"
             f"Failed steps: {', '.join(failed) if failed else 'none'}\n"
