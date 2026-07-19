@@ -67,6 +67,7 @@ class DataIngestion:
         if df.empty:
             return True  # nothing to save is a no-op, not a failure
         session = get_session()
+        result = False
         try:
             for symbol, group in df.groupby("symbol"):
                 dates = group["date"].tolist()
@@ -82,13 +83,23 @@ class DataIngestion:
                     ))
             session.commit()
             logger.info(f"Saved {len(df)} records ({df['symbol'].nunique()} symbol(s))")
-            return True
+            result = True
         except Exception as e:
             session.rollback()
             logger.error(f"Error saving OHLCV: {e}")
-            return False
+            result = False
         finally:
-            session.close()
+            # Contract Consistency Audit fix: a session.close() failure
+            # here must never override the result computed above (an
+            # exception raised inside `finally` previously replaced the
+            # pending `return`, so save_ohlcv() could raise instead of
+            # returning bool). Cleanup is still attempted and any
+            # failure is logged, but it cannot escape or change `result`.
+            try:
+                session.close()
+            except Exception as close_err:
+                logger.error(f"Error closing session after save_ohlcv: {close_err}")
+        return result
 
     def save_index_ohlcv(self, df: pd.DataFrame, source: str = None):
         if df.empty:
@@ -196,7 +207,6 @@ class DataIngestion:
         and got dropped by detect_bad_ohlc() -- both are legitimate
         "nothing to save today" outcomes, not errors.
         """
-        logger.info(f"Updating {len(self.nifty_50_symbols)} stocks via {self.live_provider.name}...")
         processed = 0
         succeeded = 0
         failed = 0
@@ -204,64 +214,82 @@ class DataIngestion:
         failed_symbols = []
         skipped_symbols = []
 
-        for i, symbol in enumerate(self.nifty_50_symbols):
-            processed += 1
-            try:
-                df = self.fetch_angel_data(symbol)
-                if df.empty:
-                    skipped += 1
-                    skipped_symbols.append(symbol)
-                else:
-                    # Validate before committing (reuses the same
-                    # validate_symbol_ohlcv()/log_issues() the backfill
-                    # path already uses -- backfill_symbol(), above).
-                    # Issues are logged to DataQualityIssue regardless
-                    # of type; rows detect_bad_ohlc() flags as
-                    # structurally invalid (high<low, non-positive
-                    # price, negative volume, etc.) are additionally
-                    # dropped before save_ohlcv() so bad candles cannot
-                    # enter daily_ohlcv.
-                    clean_symbol = symbol.replace(".NS", "")
-                    dates = pd.to_datetime(df["date"])
-                    issues = validate_symbol_ohlcv(df, clean_symbol, dates.min().date(), dates.max().date())
-                    if issues:
-                        log_issues(issues)
-                    bad_rows = detect_bad_ohlc(df)
-                    if not bad_rows.empty:
-                        logger.warning(f"Rejecting {len(bad_rows)} invalid candle(s) for {symbol}")
-                        df = df.drop(bad_rows.index)
+        # Contract Consistency Audit fix: everything below (including the
+        # setup log line and the len()/enumerate() over nifty_50_symbols)
+        # used to sit outside any exception handling. A failure here
+        # (e.g. a corrupted symbol list) raised instead of returning the
+        # documented summary dict. This outer try/except guarantees a
+        # valid dict is always returned; per-symbol handling inside the
+        # loop is unchanged.
+        try:
+            logger.info(f"Updating {len(self.nifty_50_symbols)} stocks via {self.live_provider.name}...")
+
+            for i, symbol in enumerate(self.nifty_50_symbols):
+                processed += 1
+                try:
+                    df = self.fetch_angel_data(symbol)
                     if df.empty:
-                        # Every candle this symbol returned was
-                        # structurally invalid -- nothing left to save.
-                        # Not an error: correctly rejected bad data.
                         skipped += 1
                         skipped_symbols.append(symbol)
-                    elif self.save_ohlcv(df, source=self.live_provider.name):
-                        succeeded += 1
                     else:
-                        # save_ohlcv() itself caught and logged the
-                        # underlying error already; this is just the
-                        # per-symbol accounting for it.
-                        failed += 1
-                        failed_symbols.append(symbol)
-            except Exception as e:
-                # Isolates this ONE symbol's fetch/validation failure
-                # (e.g. a malformed response missing expected columns)
-                # so it cannot abort the remaining symbols in the loop.
-                failed += 1
-                failed_symbols.append(symbol)
-                logger.error(f"Error updating {symbol}: {e}")
+                        # Validate before committing (reuses the same
+                        # validate_symbol_ohlcv()/log_issues() the backfill
+                        # path already uses -- backfill_symbol(), above).
+                        # Issues are logged to DataQualityIssue regardless
+                        # of type; rows detect_bad_ohlc() flags as
+                        # structurally invalid (high<low, non-positive
+                        # price, negative volume, etc.) are additionally
+                        # dropped before save_ohlcv() so bad candles cannot
+                        # enter daily_ohlcv.
+                        clean_symbol = symbol.replace(".NS", "")
+                        dates = pd.to_datetime(df["date"])
+                        issues = validate_symbol_ohlcv(df, clean_symbol, dates.min().date(), dates.max().date())
+                        if issues:
+                            log_issues(issues)
+                        bad_rows = detect_bad_ohlc(df)
+                        if not bad_rows.empty:
+                            logger.warning(f"Rejecting {len(bad_rows)} invalid candle(s) for {symbol}")
+                            df = df.drop(bad_rows.index)
+                        if df.empty:
+                            # Every candle this symbol returned was
+                            # structurally invalid -- nothing left to save.
+                            # Not an error: correctly rejected bad data.
+                            skipped += 1
+                            skipped_symbols.append(symbol)
+                        elif self.save_ohlcv(df, source=self.live_provider.name):
+                            succeeded += 1
+                        else:
+                            # save_ohlcv() itself caught and logged the
+                            # underlying error already; this is just the
+                            # per-symbol accounting for it.
+                            failed += 1
+                            failed_symbols.append(symbol)
+                except Exception as e:
+                    # Isolates this ONE symbol's fetch/validation failure
+                    # (e.g. a malformed response missing expected columns)
+                    # so it cannot abort the remaining symbols in the loop.
+                    failed += 1
+                    failed_symbols.append(symbol)
+                    logger.error(f"Error updating {symbol}: {e}")
 
-            if (i + 1) % 10 == 0:
-                logger.info(f"Progress: {i+1}/{len(self.nifty_50_symbols)}")
-            time.sleep(0.3)
+                if (i + 1) % 10 == 0:
+                    logger.info(f"Progress: {i+1}/{len(self.nifty_50_symbols)}")
+                time.sleep(0.3)
 
-        logger.info(
-            f"Update complete! processed={processed} succeeded={succeeded} "
-            f"failed={failed} skipped={skipped}"
-        )
-        if failed_symbols:
-            logger.warning(f"Failed symbols: {failed_symbols}")
+            logger.info(
+                f"Update complete! processed={processed} succeeded={succeeded} "
+                f"failed={failed} skipped={skipped}"
+            )
+            if failed_symbols:
+                logger.warning(f"Failed symbols: {failed_symbols}")
+        except Exception as e:
+            # Outer-scaffolding failure -- not a per-symbol failure, but
+            # the documented -> dict contract still requires a valid
+            # summary to be returned rather than an exception. Whatever
+            # processed/succeeded/failed/skipped counts were accumulated
+            # before the failure are preserved and returned as-is.
+            logger.error(f"update_all_stocks() failed outside per-symbol processing: {e}")
+
         return {
             "processed": processed,
             "succeeded": succeeded,
@@ -272,14 +300,30 @@ class DataIngestion:
         }
 
     def run_full_update(self) -> dict:
-        logger.info("=" * 60)
-        logger.info("FULL DATA UPDATE")
-        logger.info("=" * 60)
-        summary = self.update_all_stocks()
-        logger.info("=" * 60)
-        logger.info("COMPLETE")
-        logger.info("=" * 60)
-        return summary
+        # Contract Consistency Audit fix: update_all_stocks() itself now
+        # always returns a valid dict (see above), but this wrapper's own
+        # logging calls were still unprotected -- a failure there raised
+        # instead of returning the documented summary dict. This
+        # try/except guarantees the same schema is always returned.
+        try:
+            logger.info("=" * 60)
+            logger.info("FULL DATA UPDATE")
+            logger.info("=" * 60)
+            summary = self.update_all_stocks()
+            logger.info("=" * 60)
+            logger.info("COMPLETE")
+            logger.info("=" * 60)
+            return summary
+        except Exception as e:
+            logger.error(f"run_full_update() failed outside update_all_stocks(): {e}")
+            return {
+                "processed": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "skipped": 0,
+                "failed_symbols": [],
+                "skipped_symbols": [],
+            }
 
 
 def main():
