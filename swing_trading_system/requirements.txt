@@ -16,3 +16,7 @@ pyotp>=2.9.0
 
 # Testing (M0 foundations)
 pytest>=7.4.0
+
+# Excel report generation (src/performance_excel.py -- Trade Performance
+# Analytics). Not previously a dependency of this project.
+openpyxl>=3.1.0

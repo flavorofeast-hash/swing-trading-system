@@ -2,10 +2,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 import pandas as pd
-from typing import List, Optional
 import time
-from datetime import date, datetime, timedelta
-from config.settings import RAW_DATA_DIR, UNIVERSE_FILTERS
+from datetime import date, timedelta
 from src.utils.database_models import DailyOHLCV, IndexOHLCV, get_session
 from src.utils.logger import get_logger
 from src.data.providers import MarketDataProvider, YahooFinanceProvider, AngelOneProvider

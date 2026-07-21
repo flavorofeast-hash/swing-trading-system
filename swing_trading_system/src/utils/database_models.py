@@ -1,6 +1,6 @@
-from sqlalchemy import create_engine, Column, Integer, String, Float, Date, DateTime, Boolean, Text, ForeignKey, DECIMAL, BigInteger, Index, UniqueConstraint
+from sqlalchemy import create_engine, Column, Integer, String, Date, DateTime, Boolean, Text, DECIMAL, BigInteger, UniqueConstraint
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import relationship, sessionmaker
+from sqlalchemy.orm import sessionmaker
 from datetime import datetime
 import config.settings as _settings_module
 

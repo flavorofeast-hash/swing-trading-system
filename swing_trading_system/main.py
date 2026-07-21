@@ -9,7 +9,6 @@ import logging
 import time as _time
 from datetime import date, datetime
 
-from config.settings import BASE_DIR
 from src.utils.database_setup import setup_database
 from src.data.data_ingestion import DataIngestion
 from src.data.providers.angel_one import AngelOneProvider
@@ -17,6 +16,8 @@ from src.screeners.master_screener import MasterScreener
 from src.backtest.engine import BacktestEngine
 from src.notifications import notify_all
 from src.health_monitor import record_run_outcome, generate_health_report
+from src.trade_performance import run_daily_performance_evaluation
+from src.validation_report import generate_validation_report
 from src.utils.logger import get_logger
 
 logger = get_logger("main")
@@ -83,7 +84,7 @@ def run_backtest():
     # Fixed to the current signature only; still a stub (see M4 design
     # doc for the full process_day()/finalize() driven run used in
     # M4.7-M4.9 -- wiring that up here is out of this fix's scope).
-    engine = BacktestEngine(capital=500000)
+    BacktestEngine(capital=500000)
     print("Requires historical data")
 
 def launch_dashboard():
@@ -159,6 +160,32 @@ def _refresh_dashboard_data() -> None:
         snapshot = json.load(f)
     if snapshot.get("date") != date.today().isoformat():
         raise RuntimeError("screening_latest.json is stale (not today's date)")
+
+
+def _format_performance_notification(perf_report: dict) -> str:
+    """Appends a Trade Performance Analytics block to the daily
+    Telegram/email summary, in the exact layout the feature was
+    specified with. Returns "" (no block at all) when there is nothing
+    meaningful to report yet -- e.g. day one, before any prior-day
+    recommendations exist -- rather than printing an all-zero block
+    that would read as "the screener found nothing" instead of what it
+    actually means ("nothing to evaluate yet")."""
+    if not perf_report or perf_report.get("status") not in ("OK",):
+        return ""
+    stats = perf_report.get("statistics") or {}
+    if not stats.get("recommendations"):
+        return ""
+    return (
+        f"\n\nSwing Trading Performance\n"
+        f"Yesterday Recommendations : {stats['recommendations']}\n"
+        f"Triggered : {stats['triggered']}\n"
+        f"Wins : {stats['wins']}\n"
+        f"Losses : {stats['losses']}\n"
+        f"No Trade : {stats['no_trades']}\n"
+        f"Win Rate : {stats['win_rate_pct']}%\n"
+        f"Average R : {stats['average_r']:+.2f}\n"
+        f"Profit Factor : {stats['profit_factor']}"
+    )
 
 
 def daily_auto_run(live_provider=None, notifiers=None) -> int:
@@ -286,6 +313,35 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
             logger.error(f"Daily auto run: dashboard refresh failed: {e}")
             print("✗ Dashboard Refreshed")
 
+        # Step 7.5 (Trade Performance Analytics): evaluate YESTERDAY's
+        # MasterScreener recommendations against TODAY's OHLC (the
+        # market data update in Steps 2-4 above has, if it succeeded,
+        # already written today's candles to daily_ohlcv by this point).
+        # Deliberately not gated on Steps 2-6 succeeding: this reads
+        # whatever is already in daily_ohlcv/reports/, the same
+        # "attempt on existing data even without a fresh pull today"
+        # posture Step 5+6 (Screening) already takes above. A missing
+        # prior-day recommendations file (e.g. day one of this feature,
+        # or a day the scheduler didn't run) is NOT a failure -- see
+        # trade_performance.run_daily_performance_evaluation()'s
+        # "NO_PRIOR_RECOMMENDATIONS" status, which is intentionally not
+        # counted as a failed step below.
+        perf_report = None
+        try:
+            perf_report = run_daily_performance_evaluation()
+            if perf_report.get("status") == "ERROR":
+                steps["Trade Performance Evaluated"] = False
+                print("✗ Trade Performance Evaluated")
+            else:
+                steps["Trade Performance Evaluated"] = True
+                stats = perf_report.get("statistics") or {}
+                print(f"✓ Trade Performance Evaluated ({perf_report.get('status')}, "
+                      f"{stats.get('recommendations', 0)} recs from {perf_report.get('rec_date') or 'n/a'})")
+        except Exception as e:
+            steps["Trade Performance Evaluated"] = False
+            logger.error(f"Daily auto run: trade performance evaluation failed: {e}")
+            print("✗ Trade Performance Evaluated")
+
         # Step 8: Execution summary
         elapsed = _time.perf_counter() - start
         minutes, seconds = divmod(int(elapsed), 60)
@@ -346,6 +402,7 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
             ],
             "warnings": warning_collector.messages,
             "exit_status": status,
+            "trade_performance": perf_report,
         }
         _persist_daily_report(report)
         print("✓ Daily Report Written")
@@ -358,6 +415,7 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
     # provider being configured at all -- must never fail the run itself,
     # so this is deliberately outside the failed/skipped/status logic
     # above and wrapped in its own try/except.
+    notify_result = None
     try:
         notify_message = (
             f"Swing Trading System - Daily Auto Run\n"
@@ -369,6 +427,7 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
             f"Warnings: {len(warning_collector.messages)}\n"
             f"Failed steps: {', '.join(failed) if failed else 'none'}\n"
             f"Skipped steps: {', '.join(skipped) if skipped else 'none'}"
+            f"{_format_performance_notification(perf_report)}"
         )
         notify_result = notify_all(notify_message, providers=notifiers)
         if notify_result["sent_via"]:
@@ -385,15 +444,41 @@ def daily_auto_run(live_provider=None, notifiers=None) -> int:
     # snapshot (reports/system_health.json). Best-effort, like the report
     # and notification steps above -- a health-monitoring failure must
     # not fail the daily run itself.
+    health_ok = False
     try:
         record_run_outcome(status, steps.get("Login", False))
         generate_health_report()
+        health_ok = True
         print("✓ Health Report Updated")
     except Exception as e:
         logger.error(f"Daily auto run: health monitoring step failed: {e}")
         print("✗ Health Report Updated")
 
-    # Step 12: Return code -- 0 only if every step actually ran and
+    # Step 12 (v2.0.0 Final Release Finalization): self-validation --
+    # cross-checks that everything the steps above claim to have
+    # produced actually exists on disk and looks sane, and writes that
+    # summary to reports/validation_report.json. Deliberately the very
+    # last step and best-effort like the three before it: a bug in the
+    # validation report itself must never fail (or even affect the exit
+    # code of) the daily run it is reporting on.
+    try:
+        generate_validation_report(
+            run_date=date.today(),
+            run_status=status,
+            elapsed_seconds=elapsed,
+            steps=steps,
+            update_summary=update_summary,
+            perf_report=perf_report,
+            notify_result=notify_result,
+            health_ok=health_ok,
+            warnings=warning_collector.messages,
+        )
+        print("✓ Self Validation Report Written")
+    except Exception as e:
+        logger.error(f"Daily auto run: self-validation report failed: {e}")
+        print("✗ Self Validation Report Written")
+
+    # Step 13: Return code -- 0 only if every step actually ran and
     # succeeded; any failed or skipped step returns 1, so a scheduler
     # (or a person checking Task Scheduler's last result) can tell a
     # run needs attention without parsing the log.

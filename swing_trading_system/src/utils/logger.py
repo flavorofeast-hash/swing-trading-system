@@ -1,6 +1,5 @@
 import logging
 import logging.handlers
-from pathlib import Path
 from config.settings import LOGGING_CONFIG, LOGS_DIR
 
 def get_logger(name: str) -> logging.Logger:

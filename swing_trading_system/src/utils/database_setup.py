@@ -7,7 +7,7 @@ from config.settings import DB_DIR
 def setup_database():
     print("Setting up database...")
     print(f"Directory: {DB_DIR}")
-    engine = init_database()
+    init_database()
     print("Database initialized!")
     print("Tables created successfully.")
 

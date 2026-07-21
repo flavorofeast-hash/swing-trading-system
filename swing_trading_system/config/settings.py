@@ -213,6 +213,21 @@ def validate_credentials(require: list = None) -> list:
         if value in _PLACEHOLDER_VALUES
     ]
 
+# Trade Performance Analytics (evaluates yesterday's MasterScreener
+# recommendations against today's actual OHLC). Additive only -- does
+# not touch SCORING_CONFIG/ENTRY_CONFIG/EXIT_CONFIG, so the screening
+# and position-sizing logic those drive is completely unchanged.
+PERFORMANCE_CONFIG = {
+    # A recommendation is considered triggered only if the session's
+    # high reaches entry_price on the very next trading day covered by
+    # this module (single-day look-forward window -- see
+    # src/trade_performance.py's module docstring for why this is not
+    # a multi-day open-position tracker). If it never reaches
+    # entry_price that day, the outcome is NO_TRADE, not a rolling wait.
+    "single_day_window": True,
+    "history_csv": "performance_history.csv",
+}
+
 WATCHLIST_CATEGORIES = [
     "fresh_breakouts", "near_breakouts", "pullbacks",
     "momentum_leaders", "high_relative_strength",
